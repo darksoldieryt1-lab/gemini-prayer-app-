@@ -1,0 +1,196 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../constants/app_constants.dart';
+import '../localization/app_localizations.dart';
+import '../models/models.dart';
+import '../services/alarm_service.dart';
+import '../services/hadith_service.dart';
+import '../services/permission_service.dart';
+import '../services/prayer_service.dart';
+import '../services/storage_service.dart';
+import '../services/vision_service.dart';
+
+class AppProvider extends ChangeNotifier {
+  final StorageService storage = StorageService();
+  final PrayerService prayerService = PrayerService();
+  final HadithService hadithService = HadithService();
+  final AlarmService alarmService = AlarmService();
+  final PermissionService permissionService = PermissionService();
+  final VisionService visionService = VisionService();
+
+  AppSettings settings = AppSettings.defaults();
+  PrayerSchedule? schedule;
+  List<String> bookmarks = [];
+  List<String> todayCompletedPrayers = [];
+  Map<String, List<String>> history = {};
+  PermissionStatusSnapshot? permissions;
+
+  bool loadingPrayer = false;
+  String? errorMsg;
+
+  AppStrings get strings => AppStrings(settings.languageCode);
+  HadithItem get dailyHadith => hadithService.getDailyHadith();
+
+  String get todayKey => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+  int get streakCount => storage.streakCount;
+  int get bestStreak => storage.bestStreak;
+  bool get canReviveStreak =>
+      storage.streakCount == 0 && storage.brokenStreakBackup > 0;
+
+  Future<void> init() async {
+    await storage.init();
+    settings = storage.loadSettings();
+    schedule = storage.loadCachedSchedule();
+    bookmarks = storage.loadBookmarks();
+    history = storage.loadHistory();
+    todayCompletedPrayers = storage.loadTodayPrayers(todayKey);
+    _checkStreakRollover();
+    notifyListeners();
+
+    await alarmService.init();
+    await refreshPermissions();
+    await refreshPrayerTimes();
+  }
+
+  void _checkStreakRollover() {
+    final yesterdayKey = DateFormat('yyyy-MM-dd')
+        .format(DateTime.now().subtract(const Duration(days: 1)));
+    final lastDay = storage.lastCompletedDay;
+    if (lastDay.isNotEmpty &&
+        lastDay != todayKey &&
+        lastDay != yesterdayKey &&
+        storage.streakCount > 0) {
+      // Missed at least one full day -> break streak & save backup for Rewarded Revive
+      storage.brokenStreakBackup = storage.streakCount;
+      storage.streakCount = 0;
+    }
+  }
+
+  Future<void> refreshPermissions() async {
+    permissions = await permissionService.checkAll();
+    notifyListeners();
+  }
+
+  Future<void> detectLocationAndLanguage() async {
+    loadingPrayer = true;
+    notifyListeners();
+    try {
+      final loc = await prayerService.detectLocation();
+      if (loc != null) {
+        String lang = settings.languageCode;
+        if (!settings.onboardingDone && loc.countryCode.isNotEmpty) {
+          lang = AppConstants.countryToLanguage[loc.countryCode] ?? 'en';
+        }
+        settings = settings.copyWith(
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          locationLabel: loc.label,
+          languageCode: lang,
+          onboardingDone: true,
+        );
+        await storage.saveSettings(settings);
+      }
+      await refreshPrayerTimes();
+    } catch (e) {
+      errorMsg = e.toString();
+    } finally {
+      loadingPrayer = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshPrayerTimes() async {
+    loadingPrayer = true;
+    errorMsg = null;
+    notifyListeners();
+    try {
+      final fetched = await prayerService.fetchSchedule(settings);
+      schedule = fetched;
+      await storage.saveCachedSchedule(fetched);
+      await alarmService.scheduleAllAlarms(schedule: fetched, settings: settings);
+    } catch (e) {
+      errorMsg = 'Offline mode: showing cached prayer times.';
+    } finally {
+      loadingPrayer = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateSettings(AppSettings updated, {bool refetch = false}) async {
+    settings = updated;
+    await storage.saveSettings(settings);
+    notifyListeners();
+    if (refetch) {
+      await refreshPrayerTimes();
+    } else if (schedule != null) {
+      await alarmService.scheduleAllAlarms(schedule: schedule!, settings: settings);
+    }
+  }
+
+  Future<void> toggleBookmark(String hadithId) async {
+    if (bookmarks.contains(hadithId)) {
+      bookmarks.remove(hadithId);
+    } else {
+      bookmarks.add(hadithId);
+    }
+    await storage.saveBookmarks(bookmarks);
+    notifyListeners();
+  }
+
+  Future<VerificationResult> submitPrayerPhoto(
+      PrayerKey prayer, String imagePath) async {
+    final slotKey = '$todayKey-${prayer.name}';
+    if (storage.getRetries(slotKey) >= 3) {
+      return const VerificationResult(
+        valid: false,
+        category: 'limit',
+        reason: 'Max 3 verification attempts reached for this prayer today.',
+      );
+    }
+
+    final bytes = await visionService.compressPhoto(imagePath);
+    final hash = visionService.computeSha256(bytes);
+    if (storage.loadPhotoHashes().contains(hash)) {
+      return const VerificationResult(
+        valid: false,
+        category: 'duplicate',
+        reason: 'This photo was already used. Please capture a fresh live photo.',
+      );
+    }
+
+    await storage.incrementRetries(slotKey);
+    final result = await visionService.verifyPrayerPhoto(bytes);
+    if (result.valid) {
+      await storage.addPhotoHash(hash);
+      if (!todayCompletedPrayers.contains(prayer.name)) {
+        todayCompletedPrayers.add(prayer.name);
+        await storage.saveTodayPrayers(todayKey, todayCompletedPrayers);
+        history[todayKey] = List<String>.from(todayCompletedPrayers);
+        await storage.saveHistory(history);
+
+        if (todayCompletedPrayers.length == 5 &&
+            storage.lastCompletedDay != todayKey) {
+          storage.streakCount = storage.streakCount + 1;
+          storage.brokenStreakBackup = 0;
+          storage.lastCompletedDay = todayKey;
+          if (storage.streakCount > storage.bestStreak) {
+            storage.bestStreak = storage.streakCount;
+          }
+        }
+        notifyListeners();
+      }
+    }
+    return result;
+  }
+
+  void reviveStreakFromAd() {
+    if (storage.brokenStreakBackup > 0) {
+      storage.streakCount = storage.brokenStreakBackup;
+      storage.brokenStreakBackup = 0;
+      storage.lastCompletedDay = DateFormat('yyyy-MM-dd')
+          .format(DateTime.now().subtract(const Duration(days: 1)));
+      notifyListeners();
+    }
+  }
+}
