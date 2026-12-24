@@ -173,7 +173,7 @@ ${h.translation}
                                 IconButton(
                                   icon: const Icon(Icons.share_rounded, size: 18),
                                   onPressed: () => Share.share(
-                                    '${h.arabic}
+                                    '''${h.arabic}
 
 ${h.translation}
 — ${h.bookName} #${h.number}''',
