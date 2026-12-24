@@ -161,10 +161,10 @@ class _HadithScreenState extends State<HadithScreen> {
                                   icon: const Icon(Icons.copy_rounded, size: 18),
                                   onPressed: () {
                                     Clipboard.setData(ClipboardData(
-                                        text: '${h.arabic}
+                                        text: '''${h.arabic}
 
 ${h.translation}
-— ${h.bookName} #${h.number}'));
+— ${h.bookName} #${h.number}'''));
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(content: Text('Hadith copied')),
                                     );
