@@ -176,7 +176,7 @@ ${h.translation}
                                     '${h.arabic}
 
 ${h.translation}
-— ${h.bookName} #${h.number}',
+— ${h.bookName} #${h.number}''',
                                   ),
                                 ),
                               ],
