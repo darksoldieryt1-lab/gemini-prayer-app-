@@ -61,7 +61,20 @@ jobs:
 
       - name: Install Flutter dependencies
         run: flutter pub get
-
+      - name: Update Android SDK & google_mobile_ads compatibility
+        run: |
+          sed -i 's/google_mobile_ads: \^5.1.0/google_mobile_ads: ^5.3.1/g' pubspec.yaml
+          if [ -f "android/app/build.gradle" ]; then
+            sed -i 's/compileSdkVersion.*/compileSdkVersion 35/g' android/app/build.gradle || true
+            sed -i 's/compileSdk = .*/compileSdk = 35/g' android/app/build.gradle || true
+            sed -i 's/targetSdkVersion.*/targetSdkVersion 35/g' android/app/build.gradle || true
+            sed -i 's/targetSdk = .*/targetSdk = 35/g' android/app/build.gradle || true
+          fi
+          if [ -f "android/app/build.gradle.kts" ]; then
+            sed -i 's/compileSdk = .*/compileSdk = 35/g' android/app/build.gradle.kts || true
+            sed -i 's/targetSdk = .*/targetSdk = 35/g' android/app/build.gradle.kts || true
+          fi
+          flutter pub get
       - name: Build Release APK
         env:
           VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
