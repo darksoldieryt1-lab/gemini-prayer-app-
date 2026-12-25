@@ -64,6 +64,12 @@ jobs:
           sed -i -E 's/^( +google_mobile_ads:).*/\1 ^9.1.0/' pubspec.yaml
           flutter pub get
 
+      - name: Put azan audio in assets folder
+        run: |
+          mkdir -p assets/audio
+          if [ -f custom_azan.mp3 ]; then cp custom_azan.mp3 assets/audio/custom_azan.mp3; fi
+          ls -l assets/audio
+
       - name: Build Release APK
         env:
           VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
