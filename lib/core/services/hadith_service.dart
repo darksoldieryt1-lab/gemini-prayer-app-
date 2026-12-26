@@ -1,9 +1,58 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../constants/app_constants.dart';
 import '../models/models.dart';
 
+Map<int, String> _parseEdition(String body) {
+  final out = <int, String>{};
+  for (final h in (jsonDecode(body)['hadiths'] as List<dynamic>)) {
+    final n = h['hadithnumber'] as num;
+    final text = (h['text'] as String? ?? '').trim();
+    if (n == n.toInt() && text.isNotEmpty) out[n.toInt()] = text;
+  }
+  return out;
+}
+
+class HadithPage {
+  final List<HadithItem> items;
+  final bool usedEnglish;
+  final bool offline;
+  const HadithPage(this.items, {this.usedEnglish = false, this.offline = false});
+}
+
 class HadithService {
+  /// Languages that have a published translation in the source
+  static const Map<String, String> editionCodes = {
+    'en': 'eng', 'ur': 'urd', 'ar': 'ara', 'bn': 'ben', 'fr': 'fra',
+    'id': 'ind', 'ru': 'rus', 'ta': 'tam', 'tr': 'tur',
+  };
+
+  static const Map<String, String> _bookSlugs = {
+    'abu-daud': 'abudawud',
+    'tirmidzi': 'tirmidhi',
+    'ibnu-majah': 'ibnmajah',
+  };
+
+  final Map<String, Map<int, String>> _cache = {};
+
+  Future<Map<int, String>?> _edition(String name) async {
+    final cached = _cache[name];
+    if (cached != null) return cached;
+    try {
+      final res = await http
+          .get(Uri.parse(
+              'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/$name.min.json'))
+          .timeout(const Duration(seconds: 40));
+      if (res.statusCode != 200) return null;
+      final parsed = await compute(_parseEdition, utf8.decode(res.bodyBytes));
+      _cache[name] = parsed;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static const List<HadithItem> fallbackHadiths = [
     HadithItem(
       id: 'tirmidzi-2516',
@@ -60,36 +109,45 @@ class HadithService {
     return fallbackHadiths[dayOfYear % fallbackHadiths.length];
   }
 
-  Future<List<HadithItem>> fetchBookPage({
+  Future<HadithPage> fetchBookPage({
     required String bookId,
     required int page,
+    required String languageCode,
     int pageSize = 20,
   }) async {
-    final start = ((page - 1) * pageSize) + 1;
-    final end = start + pageSize - 1;
-    final uri = Uri.parse(
-      '${AppConstants.hadithApiBaseUrl}/books/$bookId?range=$start-$end',
-    );
-    try {
-      final res = await http.get(uri).timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) return fallbackHadiths;
-      final json = jsonDecode(res.body) as Map<String, dynamic>;
-      final bookName = json['data']['name'] as String? ?? bookId;
-      final items = (json['data']['hadiths'] as List<dynamic>);
-      return items.map((h) {
-        final m = h as Map<String, dynamic>;
-        final num = m['number'] as int? ?? 1;
-        return HadithItem(
-          id: '$bookId-$num',
-          bookId: bookId,
-          bookName: bookName,
-          number: num,
-          arabic: m['arab'] as String? ?? '',
-          translation: m['id'] as String? ?? '',
-        );
-      }).toList();
-    } catch (_) {
-      return fallbackHadiths;
+    final slug = _bookSlugs[bookId] ?? bookId;
+    final arabic = await _edition('ara-$slug');
+    if (arabic == null) return const HadithPage(fallbackHadiths, offline: true);
+
+    final code = editionCodes[languageCode];
+    Map<int, String>? translation;
+    if (code == 'ara') {
+      translation = <int, String>{};
+    } else if (code != null) {
+      translation = await _edition('$code-$slug');
     }
+    var usedEnglish = false;
+    if (translation == null) {
+      translation = await _edition('eng-$slug');
+      usedEnglish = languageCode != 'en';
+    }
+    if (translation == null) return const HadithPage(fallbackHadiths, offline: true);
+
+    final name = AppConstants.hadithBooks
+        .firstWhere((b) => b['id'] == bookId)['name']!;
+    final numbers = arabic.keys.toList()..sort();
+    final items = numbers
+        .skip((page - 1) * pageSize)
+        .take(pageSize)
+        .map((n) => HadithItem(
+              id: '$bookId-$n',
+              bookId: bookId,
+              bookName: name,
+              number: n,
+              arabic: arabic[n]!,
+              translation: translation![n] ?? '',
+            ))
+        .toList();
+    return HadithPage(items, usedEnglish: usedEnglish);
   }
 }

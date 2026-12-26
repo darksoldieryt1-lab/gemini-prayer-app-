@@ -19,6 +19,7 @@ Future<void> main() async {
       child: const MuslimPrayerApp(),
     ),
   );
+  provider.alarmService.requestPermission();
 }
 
 class MuslimPrayerApp extends StatelessWidget {

@@ -110,6 +110,6 @@ class AppConstants {
     {'id': 'tirmidzi', 'name': 'Jami at-Tirmidhi'},
     {'id': 'nasai', 'name': "Sunan an-Nasa'i"},
     {'id': 'ibnu-majah', 'name': 'Sunan Ibn Majah'},
-    {'id': 'ahmad', 'name': 'Musnad Ahmad'},
+    {'id': 'malik', 'name': 'Muwatta Malik'},
   ];
 }

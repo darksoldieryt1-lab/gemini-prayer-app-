@@ -22,17 +22,38 @@ class _StreakScreenState extends State<StreakScreen> {
 
   Future<void> _captureAndVerify(PrayerKey prayer) async {
     final p = context.read<AppProvider>();
-    // Strictly request Camera permission ONLY here inside Streak screen!
-    final allowed = await p.permissionService.requestCameraOnlyForStreak();
-    if (!allowed) {
-      setState(() => _statusMessage = 'Camera permission is needed to verify your prayer.');
-      return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_rounded),
+              title: const Text('Camera'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: const Text('Gallery'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    // Camera permission is needed only for the camera option
+    if (source == ImageSource.camera) {
+      final allowed = await p.permissionService.requestCameraOnlyForStreak();
+      if (!allowed) {
+        setState(() => _statusMessage = 'Camera permission is needed to take a photo.');
+        return;
+      }
     }
 
-    final photo = await _picker.pickImage(
-      source: ImageSource.camera, // live camera only, no gallery
-      imageQuality: 75,
-    );
+    final photo = await _picker.pickImage(source: source, imageQuality: 75);
     if (photo == null) return;
 
     setState(() {
@@ -228,7 +249,7 @@ class _StreakScreenState extends State<StreakScreen> {
               subtitle: Text(
                 done
                     ? 'Verified today'
-                    : 'Tap to capture janamaz or mosque photo',
+                    : 'Add a janamaz or mosque photo',
                 style: const TextStyle(fontSize: 12),
               ),
               trailing: busy

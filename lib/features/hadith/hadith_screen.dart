@@ -6,6 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/app_provider.dart';
+import '../../core/services/hadith_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_theme.dart';
 
 class HadithScreen extends StatefulWidget {
@@ -29,16 +31,36 @@ class _HadithScreenState extends State<HadithScreen> {
     _load();
   }
 
+  String? _lang;
+  String? _note;
+  int _request = 0;
+
   Future<void> _load() async {
+    final request = ++_request;
     setState(() => _loading = true);
     final p = context.read<AppProvider>();
-    final res = await p.hadithService.fetchBookPage(bookId: _selectedBook, page: _page);
-    if (mounted) {
+    final prefs = await SharedPreferences.getInstance();
+    _lang ??= prefs.getString('hadith_lang') ?? p.settings.languageCode;
+    final res = await p.hadithService
+        .fetchBookPage(bookId: _selectedBook, page: _page, languageCode: _lang!);
+    if (mounted && request == _request) {
       setState(() {
-        _items = res;
+        _items = res.items;
+        _note = res.offline
+            ? 'Could not load this book. Check your internet. Showing saved hadiths.'
+            : res.usedEnglish
+                ? 'This book has no translation in this language yet. Showing English.'
+                : null;
         _loading = false;
       });
     }
+  }
+
+  Future<void> _changeLanguage(String code) async {
+    setState(() => _lang = code);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('hadith_lang', code);
+    await _load();
   }
 
   @override
@@ -81,6 +103,31 @@ class _HadithScreenState extends State<HadithScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.translate_rounded, size: 18, color: AppTheme.gold),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: AppConstants.supportedLanguages.containsKey(_lang) ? _lang : 'en',
+                      items: AppConstants.supportedLanguages.entries
+                          .map((e) => DropdownMenuItem(
+                                value: e.key,
+                                child: Text(HadithService.editionCodes.containsKey(e.key)
+                                    ? e.value
+                                    : '${e.value} (not available yet)'),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) _changeLanguage(v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              if (_note != null) Text(_note!, style: const TextStyle(fontSize: 12)),
               const SizedBox(height: 8),
               TextField(
                 decoration: InputDecoration(
@@ -194,6 +241,10 @@ ${h.translation}
                             const SizedBox(height: 8),
                             Text(
                               h.translation,
+                              textDirection: _note == null &&
+                                      AppConstants.rtlLanguages.contains(_lang)
+                                  ? TextDirection.rtl
+                                  : TextDirection.ltr,
                               style: const TextStyle(fontSize: 13.5, height: 1.5),
                             ),
                           ],

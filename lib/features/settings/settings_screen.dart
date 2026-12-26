@@ -174,23 +174,47 @@ class SettingsScreen extends StatelessWidget {
                 leading: const Icon(Icons.translate_rounded, color: AppTheme.emerald),
                 title: const Text('Language (20+ Languages)'),
                 subtitle: Text(AppConstants.supportedLanguages[s.languageCode] ?? 'English'),
-                trailing: DropdownButton<String>(
-                  value: AppConstants.supportedLanguages.containsKey(s.languageCode)
-                      ? s.languageCode
-                      : 'en',
-                  underline: const SizedBox(),
-                  items: AppConstants.supportedLanguages.entries
-                      .map((e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value, style: const TextStyle(fontSize: 13)),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      p.updateSettings(s.copyWith(languageCode: v));
-                    }
-                  },
-                ),
+                trailing: const Icon(Icons.search_rounded),
+                onTap: () async {
+                  var query = '';
+                  final code = await showDialog<String>(
+                    context: context,
+                    builder: (ctx) => StatefulBuilder(
+                      builder: (ctx, setLocal) {
+                        final list = AppConstants.supportedLanguages.entries
+                            .where((e) =>
+                                e.value.toLowerCase().contains(query.toLowerCase()))
+                            .toList();
+                        return AlertDialog(
+                          title: const Text('Select language'),
+                          content: SizedBox(
+                            width: double.maxFinite,
+                            height: 360,
+                            child: Column(
+                              children: [
+                                TextField(
+                                  decoration: const InputDecoration(hintText: 'Search...'),
+                                  onChanged: (v) => setLocal(() => query = v),
+                                ),
+                                Expanded(
+                                  child: ListView(
+                                    children: list
+                                        .map((e) => ListTile(
+                                              title: Text(e.value),
+                                              onTap: () => Navigator.pop(ctx, e.key),
+                                            ))
+                                        .toList(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                  if (code != null) p.updateSettings(s.copyWith(languageCode: code));
+                },
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.dark_mode_outlined),

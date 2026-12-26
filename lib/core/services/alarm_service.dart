@@ -18,6 +18,14 @@ class AlarmService {
     _initialized = true;
   }
 
+  Future<void> requestPermission() async {
+    await init();
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
+  }
+
   Future<void> scheduleAllAlarms({
     required PrayerSchedule schedule,
     required AppSettings settings,
@@ -29,7 +37,7 @@ class AlarmService {
     final now = DateTime.now();
 
     const prayerChannel = AndroidNotificationDetails(
-      'prayer_azan_channel',
+      'azan_alarm_v2',
       'Prayer Azan Alarms',
       channelDescription: 'Exact prayer time alarms with custom Azan sound',
       importance: Importance.max,
@@ -107,16 +115,17 @@ class AlarmService {
   }
 
   Future<void> showTestAzan() async {
-    await init();
+    await requestPermission();
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
-        'prayer_azan_channel',
+        'azan_alarm_v2',
         'Prayer Azan Alarms',
         importance: Importance.max,
         priority: Priority.max,
         playSound: true,
         sound: RawResourceAndroidNotificationSound('custom_azan'),
         category: AndroidNotificationCategory.alarm,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
     );
     await _plugin.show(
