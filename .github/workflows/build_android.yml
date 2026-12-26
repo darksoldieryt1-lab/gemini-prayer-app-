@@ -38,7 +38,11 @@ jobs:
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: |
-          APP_ID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
+          APP_ID="$(printf '%s' "$ADMOB_APP_ID" | tr -d '[:space:]')"
+          if ! echo "$APP_ID" | grep -Eq '^ca-app-pub-[0-9]{16}~[0-9]{10}$'; then
+            echo "::warning::ADMOB_APP_ID missing or invalid, using Google test ID"
+            APP_ID="ca-app-pub-3940256099942544~3347511713"
+          fi
           if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
             sed -i "s|ADMOB_APP_ID_PLACEHOLDER|${APP_ID}|g" android/app/src/main/AndroidManifest.xml
           fi
