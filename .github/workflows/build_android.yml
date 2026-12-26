@@ -122,11 +122,12 @@ jobs:
 
       - name: Set app icon (if icon.png is in the repo)
         run: |
-          if [ -f icon.png ]; then
+          LOGO=$(ls icon.png *.jpeg *.jpg 2>/dev/null | head -n1)
+          if [ -n "$LOGO" ]; then
             for p in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
               d=android/app/src/main/res/mipmap-${p%:*}
               mkdir -p "$d"
-              convert icon.png -resize ${p#*:}x${p#*:} "$d/ic_launcher.png"
+              convert "$LOGO" -resize ${p#*:}x${p#*:} "$d/ic_launcher.png"
             done
           fi
 
@@ -142,3 +143,30 @@ jobs:
         with:
           name: muslim-prayer-times-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Write crash test script
+        run: |
+          cat > /tmp/smoke.sh <<'EOF'
+          adb install -r build/app/outputs/flutter-apk/app-release.apk
+          adb logcat -c
+          adb shell am start -W -n com.muslimprayertimes.app/.MainActivity
+          sleep 30
+          adb logcat -d > /tmp/log.txt
+          if adb shell pidof com.muslimprayertimes.app; then STATE="APP RUNNING"; else STATE="APP CLOSED"; fi
+          grep -E -A25 "FATAL EXCEPTION|Fatal signal|E flutter|E/flutter" /tmp/log.txt | cut -c 32-300 | head -n 60 > /tmp/crash.txt
+          cat /tmp/crash.txt
+          echo "::error title=$STATE::$STATE%0A$(sed 's/%/%25/g' /tmp/crash.txt | awk '{printf "%s%%0A", $0}')"
+          EOF
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Open app on virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: sh /tmp/smoke.sh
