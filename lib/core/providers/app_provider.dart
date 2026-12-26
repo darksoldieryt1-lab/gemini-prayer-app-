@@ -159,8 +159,11 @@ class AppProvider extends ChangeNotifier {
       );
     }
 
-    await storage.incrementRetries(slotKey);
     final result = await visionService.verifyPrayerPhoto(bytes);
+    // Service and network failures do not use up an attempt
+    if (result.category != 'error' && result.category != 'timeout') {
+      await storage.incrementRetries(slotKey);
+    }
     if (result.valid) {
       await storage.addPhotoHash(hash);
       if (!todayCompletedPrayers.contains(prayer.name)) {

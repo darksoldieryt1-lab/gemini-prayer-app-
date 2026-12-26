@@ -41,7 +41,7 @@ class VisionService {
 
     final b64 = base64Encode(jpegBytes);
     final uri = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$key',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$key',
     );
 
     final body = jsonEncode({
@@ -63,18 +63,20 @@ class VisionService {
     try {
       final res = await http
           .post(uri, headers: {'Content-Type': 'application/json'}, body: body)
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 25));
 
       if (res.statusCode != 200) {
-        return const VerificationResult(
+        return VerificationResult(
           valid: false,
           category: 'error',
-          reason: 'Verification service busy. Please try again.',
+          reason: 'Verification service error (${res.statusCode}). Please try again.',
         );
       }
 
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-      final text = decoded['candidates'][0]['content']['parts'][0]['text'] as String;
+      final text = (decoded['candidates'][0]['content']['parts'] as List<dynamic>)
+          .map((part) => part['text'] as String? ?? '')
+          .join();
       final start = text.indexOf('{');
       final end = text.lastIndexOf('}');
       if (start == -1 || end == -1) {
@@ -94,7 +96,7 @@ class VisionService {
       return const VerificationResult(
         valid: false,
         category: 'timeout',
-        reason: 'Network timeout (max 10s). Check internet and retry.',
+        reason: 'Network timeout. Check internet and retry.',
       );
     }
   }

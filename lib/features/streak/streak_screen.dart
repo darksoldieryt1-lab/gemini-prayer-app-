@@ -58,7 +58,7 @@ class _StreakScreenState extends State<StreakScreen> {
 
     setState(() {
       _verifying = prayer;
-      _statusMessage = 'Verifying photo (max 10s)...';
+      _statusMessage = 'Verifying photo...';
     });
 
     final result = await p.submitPrayerPhoto(prayer, photo.path);
