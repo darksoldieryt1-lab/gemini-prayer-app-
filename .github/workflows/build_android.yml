@@ -103,6 +103,33 @@ jobs:
           if [ -f custom_azan.mp3 ]; then cp custom_azan.mp3 assets/audio/custom_azan.mp3; fi
           ls -l assets/audio
 
+      - name: Fix package name and turn off code shrinking
+        run: |
+          K=android/app/build.gradle.kts
+          sed -i 's/com\.muslimprayertimes\.muslim_prayer_times/com.muslimprayertimes.app/g' "$K"
+          rm -rf android/app/src/main/kotlin/com/muslimprayertimes/muslim_prayer_times
+          cat >> "$K" <<'EOF'
+
+          android {
+              buildTypes {
+                  getByName("release") {
+                      isMinifyEnabled = false
+                      isShrinkResources = false
+                  }
+              }
+          }
+          EOF
+
+      - name: Set app icon (if icon.png is in the repo)
+        run: |
+          if [ -f icon.png ]; then
+            for p in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+              d=android/app/src/main/res/mipmap-${p%:*}
+              mkdir -p "$d"
+              convert icon.png -resize ${p#*:}x${p#*:} "$d/ic_launcher.png"
+            done
+          fi
+
       - name: Build Release APK
         env:
           VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
