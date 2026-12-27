@@ -20,7 +20,7 @@ jobs:
           if [ -f update.zip ]; then
             unzip -o update.zip
             git rm -q update.zip
-            git add lib
+            git add lib android
             git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Apply app update"
             git push
           fi
