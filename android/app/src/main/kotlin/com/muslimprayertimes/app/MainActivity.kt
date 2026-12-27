@@ -54,6 +54,24 @@ class MainActivity : FlutterActivity() {
                 "getManufacturer" -> {
                     result.success(Build.MANUFACTURER ?: "Android")
                 }
+                "scheduleAzan" -> {
+                    AzanScheduler.replace(this, org.json.JSONArray(call.arguments as String))
+                    result.success(true)
+                }
+                "testAzan" -> {
+                    val s = Intent(this, AzanService::class.java)
+                    if (AzanService.player != null) {
+                        stopService(s)
+                    } else {
+                        s.putExtra("title", "Azan Test").putExtra("body", "Tap Stop Azan to end playback.")
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(s) else startService(s)
+                    }
+                    result.success(true)
+                }
+                "isBackgroundRestricted" -> {
+                    val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                    result.success(Build.VERSION.SDK_INT >= 28 && am.isBackgroundRestricted)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -127,10 +145,8 @@ class MainActivity : FlutterActivity() {
         for (intent in intents) {
             try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (intent.resolveActivity(packageManager) != null) {
-                    startActivity(intent)
-                    return
-                }
+                startActivity(intent)
+                return
             } catch (_: Exception) {}
         }
         openAppDetails()

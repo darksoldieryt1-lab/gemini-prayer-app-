@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -7,6 +9,7 @@ import '../models/models.dart';
 class AlarmService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  static const _system = MethodChannel('com.muslimprayertimes.app/system');
   bool _initialized = false;
 
   Future<void> init() async {
@@ -36,44 +39,27 @@ class AlarmService {
     final strings = AppStrings(settings.languageCode);
     final now = DateTime.now();
 
-    const prayerChannel = AndroidNotificationDetails(
-      'azan_alarm_v2',
-      'Prayer Azan Alarms',
-      channelDescription: 'Exact prayer time alarms with custom Azan sound',
-      importance: Importance.max,
-      priority: Priority.max,
-      playSound: true,
-      sound: RawResourceAndroidNotificationSound('custom_azan'),
-      fullScreenIntent: true,
-      category: AndroidNotificationCategory.alarm,
-      audioAttributesUsage: AudioAttributesUsage.alarm,
-      ongoing: false,
-      autoCancel: true,
-    );
-
-    const details = NotificationDetails(android: prayerChannel);
-
-    int id = 100;
+    const messages = {
+      'fajr': 'Prayer is better than sleep. Begin your day with Fajr.',
+      'dhuhr': 'Pause your work and pray Dhuhr.',
+      'asr': 'Do not let the afternoon pass without Asr.',
+      'maghrib': 'The sun has set. It is time for Maghrib.',
+      'isha': 'End your day in peace with Isha.',
+    };
+    final alarms = <Map<String, Object>>[];
+    var id = 100;
     for (final key in PrayerKey.values) {
       id++;
-      if (!(settings.alarmsEnabled[key] ?? false)) continue;
       final t = schedule.times[key];
-      if (t == null) continue;
-      final target = t.isAfter(now) ? t : t.add(const Duration(days: 1));
-      try {
-        await _plugin.zonedSchedule(
-          id,
-          '${key.label} Time',
-          'It is time for ${key.label} (${settings.locationLabel})',
-          tz.TZDateTime.from(target, tz.local),
-          details,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          matchDateTimeComponents: DateTimeComponents.time,
-        );
-      } catch (_) {}
+      if (!(settings.alarmsEnabled[key] ?? false) || t == null) continue;
+      alarms.add({
+        'id': id,
+        'at': t.millisecondsSinceEpoch,
+        'title': '${key.label} Prayer Time',
+        'body': messages[key.label.toLowerCase()] ?? 'It is time for ${key.label}.',
+      });
     }
+    await _system.invokeMethod('scheduleAzan', jsonEncode(alarms));
 
     // Daily Hadith Reminder Notification in selected/location language
     if (settings.dailyHadithEnabled) {
@@ -114,25 +100,9 @@ class AlarmService {
     }
   }
 
+  /// Starts the test Azan, or stops any Azan that is playing
   Future<void> showTestAzan() async {
     await requestPermission();
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'azan_alarm_v2',
-        'Prayer Azan Alarms',
-        importance: Importance.max,
-        priority: Priority.max,
-        playSound: true,
-        sound: RawResourceAndroidNotificationSound('custom_azan'),
-        category: AndroidNotificationCategory.alarm,
-        audioAttributesUsage: AudioAttributesUsage.alarm,
-      ),
-    );
-    await _plugin.show(
-      999,
-      'Azan Alarm Test',
-      'Your background Azan alarm channel is ready.',
-      details,
-    );
+    await _system.invokeMethod('testAzan');
   }
 }

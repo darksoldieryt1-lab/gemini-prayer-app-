@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'core/providers/app_provider.dart';
 import 'core/services/ad_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/permissions/permission_gate.dart';
 import 'features/shell/main_shell.dart';
 
 Future<void> main() async {
@@ -19,7 +20,6 @@ Future<void> main() async {
       child: const MuslimPrayerApp(),
     ),
   );
-  provider.alarmService.requestPermission();
 }
 
 class MuslimPrayerApp extends StatelessWidget {
@@ -39,7 +39,7 @@ class MuslimPrayerApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const MainShell(),
+      home: const PermissionGate(child: MainShell()),
     );
   }
 }
