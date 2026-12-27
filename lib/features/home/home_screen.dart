@@ -196,6 +196,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 4),
                         Text(
                           hadith.translation,
+                          textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(hadith.translation)
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

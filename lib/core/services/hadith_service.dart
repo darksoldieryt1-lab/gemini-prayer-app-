@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
 import '../models/models.dart';
 
@@ -107,6 +108,42 @@ class HadithService {
   HadithItem getDailyHadith() {
     final dayOfYear = DateTime.now().difference(DateTime(DateTime.now().year, 1, 1)).inDays;
     return fallbackHadiths[dayOfYear % fallbackHadiths.length];
+  }
+
+  /// One hadith per day, cached for that day and language. Falls back to English.
+  Future<HadithItem?> fetchDaily(String day, String languageCode) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '$day-$languageCode';
+    HadithItem fromList(List<String> v) => HadithItem(
+        id: 'bukhari-${v[1]}', bookId: 'bukhari', bookName: 'Sahih Bukhari',
+        number: int.parse(v[1]), arabic: v[2], translation: v[3]);
+    final cached = prefs.getStringList('daily_hadith');
+    if (cached != null && cached[0] == key) return fromList(cached);
+
+    Future<String?> text(String edition, int n) async {
+      final res = await http
+          .get(Uri.parse(
+              'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/$edition-bukhari/$n.min.json'))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      final t = (jsonDecode(utf8.decode(res.bodyBytes))['hadiths'][0]['text'] as String).trim();
+      return t.isEmpty ? null : t;
+    }
+
+    try {
+      final date = DateTime.parse(day);
+      final n = 1 + (date.difference(DateTime(2020)).inDays * 37) % 7000;
+      final arabic = await text('ara', n);
+      if (arabic == null) return null;
+      final code = editionCodes[languageCode] ?? 'eng';
+      var translation = code == 'ara' ? '' : await text(code, n);
+      translation ??= await text('eng', n) ?? '';
+      final value = [key, '$n', arabic, translation];
+      await prefs.setStringList('daily_hadith', value);
+      return fromList(value);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<HadithPage> fetchBookPage({

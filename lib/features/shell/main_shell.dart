@@ -49,6 +49,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       context.read<AppProvider>().refreshPermissions();
+      context.read<AppProvider>().syncDay();
     }
   }
 

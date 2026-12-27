@@ -1,3 +1,4 @@
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../constants/app_constants.dart';
@@ -29,7 +30,34 @@ class AppProvider extends ChangeNotifier {
   String? errorMsg;
 
   AppStrings get strings => AppStrings(settings.languageCode);
-  HadithItem get dailyHadith => hadithService.getDailyHadith();
+  HadithItem? _daily;
+  String _dailyKey = '';
+  HadithItem get dailyHadith => _daily ?? hadithService.getDailyHadith();
+
+  String get _hadithLanguage => settings.onboardingDone
+      ? settings.languageCode
+      : PlatformDispatcher.instance.locale.languageCode;
+
+  Future<void> loadDailyHadith() async {
+    final key = '$todayKey-$_hadithLanguage';
+    if (key == _dailyKey) return;
+    _dailyKey = key;
+    final item = await hadithService.fetchDaily(todayKey, _hadithLanguage);
+    if (item == null) {
+      _dailyKey = ''; // retry later
+    } else {
+      _daily = item;
+      notifyListeners();
+    }
+  }
+
+  /// Handles a new day while the app stays open
+  void syncDay() {
+    todayCompletedPrayers = storage.loadTodayPrayers(todayKey);
+    _checkStreakRollover();
+    notifyListeners();
+    loadDailyHadith();
+  }
 
   String get todayKey => DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -47,6 +75,7 @@ class AppProvider extends ChangeNotifier {
     todayCompletedPrayers = storage.loadTodayPrayers(todayKey);
     _checkStreakRollover();
     notifyListeners();
+    loadDailyHadith();
 
     await alarmService.init();
     await refreshPermissions();
@@ -121,6 +150,7 @@ class AppProvider extends ChangeNotifier {
     settings = updated;
     await storage.saveSettings(settings);
     notifyListeners();
+    loadDailyHadith();
     if (refetch) {
       await refreshPrayerTimes();
     } else if (schedule != null) {
@@ -140,6 +170,7 @@ class AppProvider extends ChangeNotifier {
 
   Future<VerificationResult> submitPrayerPhoto(
       PrayerKey prayer, String imagePath) async {
+    syncDay();
     final slotKey = '$todayKey-${prayer.name}';
     if (storage.getRetries(slotKey) >= 3) {
       return const VerificationResult(

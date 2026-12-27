@@ -21,6 +21,7 @@ class _StreakScreenState extends State<StreakScreen> {
   bool _revivingAd = false;
 
   Future<void> _captureAndVerify(PrayerKey prayer) async {
+    if (_verifying != null) return;
     final p = context.read<AppProvider>();
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
@@ -53,15 +54,26 @@ class _StreakScreenState extends State<StreakScreen> {
       }
     }
 
-    final photo = await _picker.pickImage(source: source, imageQuality: 75);
-    if (photo == null) return;
+    XFile? photo;
+    try {
+      photo = await _picker.pickImage(source: source, maxWidth: 1600, imageQuality: 85);
+    } catch (_) {
+      if (mounted) setState(() => _statusMessage = 'Could not open the photo.');
+    }
+    if (photo == null || !mounted) return;
 
     setState(() {
       _verifying = prayer;
       _statusMessage = 'Verifying photo...';
     });
 
-    final result = await p.submitPrayerPhoto(prayer, photo.path);
+    VerificationResult result;
+    try {
+      result = await p.submitPrayerPhoto(prayer, photo.path);
+    } catch (_) {
+      result = const VerificationResult(
+          valid: false, category: 'error', reason: 'Something went wrong. Please try again.');
+    }
     if (!mounted) return;
     setState(() {
       _verifying = null;
@@ -82,6 +94,25 @@ class _StreakScreenState extends State<StreakScreen> {
             _revivingAd = false;
             _statusMessage = 'Streak revived successfully!';
           });
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              icon: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.elasticOut,
+                builder: (_, v, child) => Transform.scale(scale: v, child: child),
+                child: const Icon(Icons.local_fire_department_rounded,
+                    size: 72, color: AppTheme.gold),
+              ),
+              title: const Text('Streak revived!'),
+              content: Text('Your ${p.streakCount} day streak is back.',
+                  textAlign: TextAlign.center),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+              ],
+            ),
+          );
         }
       },
       onFailed: (msg) {
@@ -115,7 +146,8 @@ class _StreakScreenState extends State<StreakScreen> {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Row(
+            child: Column(children: [
+            Row(
               children: [
                 SizedBox(
                   width: 96,
@@ -123,11 +155,18 @@ class _StreakScreenState extends State<StreakScreen> {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 9,
-                        backgroundColor: AppTheme.emerald.withValues(alpha: 0.14),
-                        valueColor: const AlwaysStoppedAnimation(AppTheme.gold),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(end: progress),
+                        duration: const Duration(milliseconds: 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, __) => SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: v,
+                            strokeWidth: 9,
+                            backgroundColor: AppTheme.emerald.withValues(alpha: 0.14),
+                            valueColor: const AlwaysStoppedAnimation(AppTheme.gold),
+                          ),
+                        ),
                       ),
                       Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -153,10 +192,15 @@ class _StreakScreenState extends State<StreakScreen> {
                           const Icon(Icons.local_fire_department_rounded,
                               color: AppTheme.gold),
                           const SizedBox(width: 4),
-                          Text(
-                            '${p.streakCount} Day Streak',
-                            style: const TextStyle(
-                                fontSize: 20, fontWeight: FontWeight.w800),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 500),
+                            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                            child: Text(
+                              '${p.streakCount} Day Streak',
+                              key: ValueKey(p.streakCount),
+                              style: const TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.w800),
+                            ),
                           ),
                         ],
                       ),
@@ -173,28 +217,36 @@ class _StreakScreenState extends State<StreakScreen> {
                 ),
               ],
             ),
-          ),
-        ),
-
-        if (p.canReviveStreak) ...[
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.gold,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+            const SizedBox(height: 14),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 400),
+              child: Text(
+                completed.length >= 5
+                    ? '5/5 Completed ✅ May Allah accept your prayers.'
+                    : const [
+                        'One prayer at a time.',
+                        'Keep going!',
+                        "You're building consistency.",
+                        'May Allah accept your prayers.',
+                        'Keep going! Only one left.',
+                      ][completed.length],
+                key: ValueKey(completed.length),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-            onPressed: _revivingAd ? null : _onRevivePressed,
-            icon: const Icon(Icons.play_circle_fill_rounded),
-            label: Text(
-              _revivingAd ? 'Loading ad...' : p.strings.reviveStreak,
-              style: const TextStyle(fontWeight: FontWeight.w800),
+            const SizedBox(height: 12),
+            _ReviveButton(
+              enabled: p.canReviveStreak && !_revivingAd,
+              label: _revivingAd ? 'Loading ad...' : p.strings.reviveStreak,
+              onPressed: _onRevivePressed,
             ),
+            if (!p.canReviveStreak)
+              const Text('Available only if your streak is lost.',
+                  style: TextStyle(fontSize: 11)),
+            ]),
           ),
-        ],
+        ),
 
         if (_statusMessage != null) ...[
           const SizedBox(height: 12),
@@ -313,6 +365,84 @@ class _StreakScreenState extends State<StreakScreen> {
           }),
         ),
       ],
+    );
+  }
+}
+
+/// Pulses only while it can be tapped, so it costs no battery otherwise
+class _ReviveButton extends StatefulWidget {
+  final bool enabled;
+  final String label;
+  final VoidCallback onPressed;
+  const _ReviveButton(
+      {required this.enabled, required this.label, required this.onPressed});
+
+  @override
+  State<_ReviveButton> createState() => _ReviveButtonState();
+}
+
+class _ReviveButtonState extends State<_ReviveButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse =
+      AnimationController(vsync: this, duration: const Duration(seconds: 1));
+
+  void _sync() {
+    if (widget.enabled) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    } else {
+      _pulse.reset();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_ReviveButton old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (_, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: widget.enabled
+              ? [
+                  BoxShadow(
+                      color: color.withValues(alpha: 0.25 + 0.35 * _pulse.value),
+                      blurRadius: 6 + 12 * _pulse.value)
+                ]
+              : const [],
+        ),
+        child: child,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: Theme.of(context).colorScheme.onPrimary,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          onPressed: widget.enabled ? widget.onPressed : null,
+          icon: const Icon(Icons.play_circle_fill_rounded),
+          label: Text(widget.label),
+        ),
+      ),
     );
   }
 }
