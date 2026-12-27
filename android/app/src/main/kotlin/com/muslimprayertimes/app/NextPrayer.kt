@@ -1,0 +1,67 @@
+package com.muslimprayertimes.app
+
+import android.app.*
+import android.content.*
+import android.os.*
+import java.text.SimpleDateFormat
+import java.util.*
+import org.json.JSONArray
+
+/** Ongoing countdown to the next prayer. Android draws the timer, so nothing runs in between. */
+object NextPrayer {
+    fun save(c: Context, list: String) {
+        c.getSharedPreferences("next_prayer", Context.MODE_PRIVATE).edit().putString("list", list).apply()
+        show(c)
+    }
+
+    fun show(c: Context) {
+        val list = JSONArray(
+            c.getSharedPreferences("next_prayer", Context.MODE_PRIVATE).getString("list", "[]"))
+        val now = System.currentTimeMillis()
+        var name = ""
+        var at = Long.MAX_VALUE
+        for (i in 0 until list.length()) {
+            val o = list.getJSONObject(i)
+            var t = o.getLong("at")
+            while (t <= now) t += 86400000L
+            if (t < at) {
+                at = t
+                name = o.getString("name")
+            }
+        }
+        if (name.isEmpty()) return
+
+        val flag = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), flag)
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel(
+                "next_prayer", "Next prayer countdown", NotificationManager.IMPORTANCE_LOW))
+            Notification.Builder(c, "next_prayer")
+        } else Notification.Builder(c)
+        val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(at))
+        nm.notify(88, builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setColor(0xFF0F6E55.toInt())
+            .setContentTitle("\uD83D\uDD4C Next Prayer")
+            .setContentText("$name \u2022 $time")
+            .setSubText("\u23F3 Starts in")
+            .setWhen(at)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build())
+
+        // Wake once, when this prayer begins, to switch to the following one
+        val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val next = PendingIntent.getBroadcast(
+            c, 4, Intent(c, AzanReceiver::class.java).setAction("next"), flag)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + 1000, next)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + 1000, next)
+        }
+    }
+}

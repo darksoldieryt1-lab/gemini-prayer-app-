@@ -58,6 +58,10 @@ class MainActivity : FlutterActivity() {
                     AzanScheduler.replace(this, org.json.JSONArray(call.arguments as String))
                     result.success(true)
                 }
+                "nextPrayer" -> {
+                    NextPrayer.save(this, call.arguments as String)
+                    result.success(true)
+                }
                 "testAzan" -> {
                     val s = Intent(this, AzanService::class.java)
                     if (AzanService.player != null) {

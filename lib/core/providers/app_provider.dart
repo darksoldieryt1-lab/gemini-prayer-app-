@@ -180,23 +180,35 @@ class AppProvider extends ChangeNotifier {
       );
     }
 
-    final bytes = await visionService.compressPhoto(imagePath);
-    final hash = visionService.computeSha256(bytes);
-    if (storage.loadPhotoHashes().contains(hash)) {
+    // Reward protection uses prayer history and time, never the image itself
+    if (todayCompletedPrayers.contains(prayer.name)) {
       return const VerificationResult(
         valid: false,
-        category: 'duplicate',
-        reason: 'This photo was already used. Please capture a fresh live photo.',
+        category: 'limit',
+        reason: 'This prayer is already verified today.',
       );
     }
+    final startsAt = schedule?.times[prayer];
+    if (startsAt != null) {
+      final now = DateTime.now();
+      final todayStart =
+          DateTime(now.year, now.month, now.day, startsAt.hour, startsAt.minute);
+      if (now.isBefore(todayStart)) {
+        return VerificationResult(
+          valid: false,
+          category: 'limit',
+          reason: '${prayer.label} time has not started yet.',
+        );
+      }
+    }
 
+    final bytes = await visionService.compressPhoto(imagePath);
     final result = await visionService.verifyPrayerPhoto(bytes);
     // Service and network failures do not use up an attempt
     if (result.category != 'error' && result.category != 'timeout') {
       await storage.incrementRetries(slotKey);
     }
     if (result.valid) {
-      await storage.addPhotoHash(hash);
       if (!todayCompletedPrayers.contains(prayer.name)) {
         todayCompletedPrayers.add(prayer.name);
         await storage.saveTodayPrayers(todayKey, todayCompletedPrayers);

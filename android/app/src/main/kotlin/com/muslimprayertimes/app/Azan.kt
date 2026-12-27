@@ -39,8 +39,13 @@ object AzanScheduler {
 
 class AzanReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.action == "next") {
+            NextPrayer.show(c)
+            return
+        }
         if (i.action != "azan") {
             AzanScheduler.restore(c)
+            NextPrayer.show(c)
             return
         }
         val o = JSONObject(i.getStringExtra("data") ?: return)

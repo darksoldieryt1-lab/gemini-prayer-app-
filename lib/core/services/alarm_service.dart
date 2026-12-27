@@ -61,6 +61,14 @@ class AlarmService {
     }
     await _system.invokeMethod('scheduleAzan', jsonEncode(alarms));
 
+    // Countdown covers all five prayers, even those with the alarm off
+    final upcoming = <Map<String, Object>>[
+      for (final key in PrayerKey.values)
+        if (key != PrayerKey.sunrise && schedule.times[key] != null)
+          {'name': key.label, 'at': schedule.times[key]!.millisecondsSinceEpoch},
+    ];
+    await _system.invokeMethod('nextPrayer', jsonEncode(upcoming));
+
     // Daily Hadith Reminder Notification in selected/location language
     if (settings.dailyHadithEnabled) {
       final hadithTime = DateTime(
