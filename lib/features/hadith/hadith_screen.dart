@@ -9,6 +9,7 @@ import '../../core/providers/app_provider.dart';
 import '../../core/services/hadith_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_theme.dart';
+import 'hadith_list_ad.dart';
 
 class HadithScreen extends StatefulWidget {
   const HadithScreen({super.key});
@@ -174,6 +175,7 @@ class _HadithScreenState extends State<HadithScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                   itemCount: filtered.length,
                   itemBuilder: (_, idx) {
+                    final Widget card = Builder(builder: (_) {
                     final h = filtered[idx];
                     final isSaved = p.bookmarks.contains(h.id);
                     return Card(
@@ -250,6 +252,13 @@ ${h.translation}
                           ],
                         ),
                       ),
+                    );
+                    });
+                    // One ad after every 5 hadiths
+                    if ((idx + 1) % 5 != 0) return card;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [card, HadithListAd(key: ValueKey(filtered[idx].id))],
                     );
                   },
                 ),
