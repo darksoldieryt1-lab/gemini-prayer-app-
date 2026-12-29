@@ -269,7 +269,22 @@ class SettingsScreen extends StatelessWidget {
                               : key.label,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: Text('Offset: ${offset >= 0 ? "+$offset" : "$offset"} min'),
+                        subtitle: Builder(builder: (context) {
+                          final time = p.schedule?.times[key];
+                          final shift = 'Offset: ${offset > 0 ? "+$offset" : "$offset"} min';
+                          if (time == null) return Text(shift);
+                          final format = MaterialLocalizations.of(context);
+                          String show(DateTime d) =>
+                              format.formatTimeOfDay(TimeOfDay.fromDateTime(d));
+                          final when = offset == 0
+                              ? 'At Prayer Time'
+                              : '${offset.abs()} min ${offset < 0 ? "Before" : "After"} Prayer';
+                          return Text(
+                              'Prayer Time: ${show(time.subtract(Duration(minutes: offset)))}\n'
+                              'Reminder $shift\n'
+                              'Reminder Time: ${show(time)}\n'
+                              'Reminder: $when');
+                        }),
                         value: enabled,
                         onChanged: (val) {
                           final map = Map<PrayerKey, bool>.from(s.alarmsEnabled);

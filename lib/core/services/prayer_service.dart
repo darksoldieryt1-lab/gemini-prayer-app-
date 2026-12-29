@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
-import 'package:intl/intl.dart';
 import '../constants/app_constants.dart';
 import '../models/models.dart';
 
@@ -64,57 +63,59 @@ class PrayerService {
     );
   }
 
-  Future<PrayerSchedule> fetchSchedule(AppSettings settings) async {
+  int _method(AppSettings s) =>
+      s.tradition == Tradition.shia && s.calculationMethod != 0 && s.calculationMethod != 7
+          ? 0
+          : s.calculationMethod;
+
+  int _school(AppSettings s) => s.tradition == Tradition.shia ? 0 : s.asrSchool;
+
+  /// Changes only when the raw prayer times would change (offsets do not count)
+  String signature(AppSettings s) =>
+      '${s.latitude}|${s.longitude}|${_method(s)}|${_school(s)}';
+
+  /// Raw times for this month and the next, keyed by yyyy-MM-dd
+  Future<Map<String, dynamic>> fetchDays(AppSettings settings) async {
     final now = DateTime.now();
-    final dateStr = DateFormat('dd-MM-yyyy').format(now);
-    final dateKey = DateFormat('yyyy-MM-dd').format(now);
-    final lat = settings.latitude ?? 31.5204;
-    final lon = settings.longitude ?? 74.3587;
-
-    // For Shia tradition, force Jafari (0) or Tehran (7) if currently using a Sunni method
-    int method = settings.calculationMethod;
-    if (settings.tradition == Tradition.shia && method != 0 && method != 7) {
-      method = 0;
+    final days = <String, dynamic>{};
+    for (var i = 0; i < 2; i++) {
+      final month = DateTime(now.year, now.month + i);
+      final uri = Uri.parse(
+        '${AppConstants.prayerApiBaseUrl}/calendar/${month.year}/${month.month}'
+        '?latitude=${settings.latitude ?? 31.5204}&longitude=${settings.longitude ?? 74.3587}'
+        '&method=${_method(settings)}&school=${_school(settings)}',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        throw Exception('Failed to fetch prayer times (${res.statusCode})');
+      }
+      for (final d in jsonDecode(res.body)['data'] as List<dynamic>) {
+        final date = (d['date']['gregorian']['date'] as String).split('-');
+        final hijri = d['date']['hijri'];
+        days['${date[2]}-${date[1]}-${date[0]}'] = {
+          'hijri': '${hijri['day']} ${hijri['month']['en']} ${hijri['year']} AH',
+          'timings': d['timings'],
+        };
+      }
     }
+    return days;
+  }
 
-    final school = settings.tradition == Tradition.shia ? 0 : settings.asrSchool;
-    final uri = Uri.parse(
-      '${AppConstants.prayerApiBaseUrl}/timings/$dateStr'
-      '?latitude=$lat&longitude=$lon&method=$method&school=$school',
-    );
-
-    final res = await http.get(uri).timeout(const Duration(seconds: 12));
-    if (res.statusCode != 200) {
-      throw Exception('Failed to fetch prayer times (${res.statusCode})');
-    }
-
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final timings = (data['data']['timings'] as Map<String, dynamic>);
-    final hijri = data['data']['date']['hijri'] as Map<String, dynamic>;
-    final hijriStr =
-        '${hijri['day']} ${hijri['month']['en']} ${hijri['year']} AH';
-
-    DateTime parseTime(String raw, int offsetMin) {
-      final clean = raw.split(' ').first;
-      final parts = clean.split(':');
-      final h = int.parse(parts[0]);
-      final m = int.parse(parts[1]);
-      return DateTime(now.year, now.month, now.day, h, m)
-          .add(Duration(minutes: offsetMin));
+  /// Applies the user's offsets on the device, so no internet is needed
+  PrayerSchedule scheduleFor(String dateKey, dynamic day, AppSettings settings) {
+    final date = DateTime.parse(dateKey);
+    DateTime at(PrayerKey key) {
+      final name = key.name[0].toUpperCase() + key.name.substring(1);
+      final parts = (day['timings'][name] as String).split(' ').first.split(':');
+      return DateTime(date.year, date.month, date.day, int.parse(parts[0]),
+          int.parse(parts[1]) + (settings.offsets[key] ?? 0));
     }
 
     return PrayerSchedule(
       dateKey: dateKey,
-      hijriDate: hijriStr,
+      hijriDate: day['hijri'] as String,
       locationLabel: settings.locationLabel,
-      times: {
-        PrayerKey.fajr: parseTime(timings['Fajr'], settings.offsets[PrayerKey.fajr] ?? 0),
-        PrayerKey.sunrise: parseTime(timings['Sunrise'], settings.offsets[PrayerKey.sunrise] ?? 0),
-        PrayerKey.dhuhr: parseTime(timings['Dhuhr'], settings.offsets[PrayerKey.dhuhr] ?? 0),
-        PrayerKey.asr: parseTime(timings['Asr'], settings.offsets[PrayerKey.asr] ?? 0),
-        PrayerKey.maghrib: parseTime(timings['Maghrib'], settings.offsets[PrayerKey.maghrib] ?? 0),
-        PrayerKey.isha: parseTime(timings['Isha'], settings.offsets[PrayerKey.isha] ?? 0),
-      },
+      times: {for (final key in PrayerKey.values) key: at(key)},
     );
   }
 }

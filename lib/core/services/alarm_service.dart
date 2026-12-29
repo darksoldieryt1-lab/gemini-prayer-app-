@@ -12,6 +12,9 @@ class AlarmService {
   static const _system = MethodChannel('com.muslimprayertimes.app/system');
   bool _initialized = false;
 
+  /// Today and the coming days, used for offline scheduling
+  List<PrayerSchedule> upcoming = [];
+
   Future<void> init() async {
     if (_initialized) return;
     tz.initializeTimeZones();
@@ -47,27 +50,26 @@ class AlarmService {
       'isha': 'End your day in peace with Isha.',
     };
     final alarms = <Map<String, Object>>[];
-    var id = 100;
-    for (final key in PrayerKey.values) {
-      id++;
-      final t = schedule.times[key];
-      if (!(settings.alarmsEnabled[key] ?? false) || t == null) continue;
-      alarms.add({
-        'id': id,
-        'at': t.millisecondsSinceEpoch,
-        'title': '${key.label} Prayer Time',
-        'body': messages[key.label.toLowerCase()] ?? 'It is time for ${key.label}.',
-      });
+    final days = upcoming.isEmpty ? [schedule] : upcoming;
+    final countdown = <Map<String, Object>>[];
+    for (final day in days) {
+      for (final key in PrayerKey.values) {
+        final t = day.times[key];
+        if (t == null) continue;
+        if (key != PrayerKey.sunrise) {
+          countdown.add({'name': key.label, 'at': t.millisecondsSinceEpoch});
+        }
+        if (!(settings.alarmsEnabled[key] ?? false)) continue;
+        alarms.add({
+          'id': 101 + key.index,
+          'at': t.millisecondsSinceEpoch,
+          'title': '${key.label} Prayer Time',
+          'body': messages[key.label.toLowerCase()] ?? 'It is time for ${key.label}.',
+        });
+      }
     }
     await _system.invokeMethod('scheduleAzan', jsonEncode(alarms));
-
-    // Countdown covers all five prayers, even those with the alarm off
-    final upcoming = <Map<String, Object>>[
-      for (final key in PrayerKey.values)
-        if (key != PrayerKey.sunrise && schedule.times[key] != null)
-          {'name': key.label, 'at': schedule.times[key]!.millisecondsSinceEpoch},
-    ];
-    await _system.invokeMethod('nextPrayer', jsonEncode(upcoming));
+    await _system.invokeMethod('nextPrayer', jsonEncode(countdown));
 
     // Daily Hadith Reminder Notification in selected/location language
     if (settings.dailyHadithEnabled) {

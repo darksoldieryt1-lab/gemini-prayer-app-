@@ -16,11 +16,26 @@ object AzanScheduler {
         Intent(c, AzanReceiver::class.java).setAction("azan").putExtra("data", o.toString()),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    fun set(c: Context, o: JSONObject) {
-        while (o.getLong("at") <= System.currentTimeMillis()) o.put("at", o.getLong("at") + 86400000L)
+    private fun stored(c: Context) = JSONArray(prefs(c).getString("list", "[]"))
+
+    /** Only the next alarm of each prayer is armed; later days stay in storage. */
+    fun arm(c: Context, id: Int) {
+        val list = stored(c)
+        val now = System.currentTimeMillis()
+        var next: JSONObject? = null
+        var last: JSONObject? = null
+        for (i in 0 until list.length()) {
+            val o = list.getJSONObject(i)
+            if (o.getInt("id") != id) continue
+            if (last == null || o.getLong("at") > last.getLong("at")) last = o
+            if (o.getLong("at") > now && (next == null || o.getLong("at") < next.getLong("at"))) next = o
+        }
+        val o = next ?: last ?: return
+        // Stored days used up: repeat the latest time daily
+        while (o.getLong("at") <= now) o.put("at", o.getLong("at") + 86400000L)
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setAlarmClock(AlarmManager.AlarmClockInfo(o.getLong("at"), pending(c, o)), pending(c, o))
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.getLong("at"), pending(c, o))
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.getLong("at"), pending(c, o))
         }
@@ -28,13 +43,14 @@ object AzanScheduler {
 
     fun replace(c: Context, list: JSONArray) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val old = JSONArray(prefs(c).getString("list", "[]"))
-        for (i in 0 until old.length()) am.cancel(pending(c, old.getJSONObject(i)))
+        for (id in 101..106) am.cancel(pending(c, JSONObject().put("id", id)))
         prefs(c).edit().putString("list", list.toString()).apply()
-        for (i in 0 until list.length()) set(c, list.getJSONObject(i))
+        restore(c)
     }
 
-    fun restore(c: Context) = replace(c, JSONArray(prefs(c).getString("list", "[]")))
+    fun restore(c: Context) {
+        for (id in 101..106) arm(c, id)
+    }
 }
 
 class AzanReceiver : BroadcastReceiver() {
@@ -55,7 +71,7 @@ class AzanReceiver : BroadcastReceiver() {
                 .putExtra("title", o.getString("title")).putExtra("body", o.getString("body"))
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s) else c.startService(s)
         }
-        AzanScheduler.set(c, o)
+        AzanScheduler.arm(c, o.getInt("id"))
     }
 }
 
@@ -78,7 +94,7 @@ class AzanService : Service() {
                     .apply { setSound(null, null) })
             Notification.Builder(this, "azan_playback")
         } else Notification.Builder(this)
-        val n = builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val n = builder.setSmallIcon(R.drawable.ic_mosque)
             .setContentTitle(i.getStringExtra("title"))
             .setContentText(i.getStringExtra("body"))
             .setContentIntent(open)

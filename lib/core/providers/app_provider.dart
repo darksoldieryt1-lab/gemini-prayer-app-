@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -55,6 +56,10 @@ class AppProvider extends ChangeNotifier {
   void syncDay() {
     todayCompletedPrayers = storage.loadTodayPrayers(todayKey);
     _checkStreakRollover();
+    if (_scheduledDay.isNotEmpty && _scheduledDay != todayKey) {
+      _scheduledDay = todayKey;
+      refreshPrayerTimes();
+    }
     notifyListeners();
     loadDailyHadith();
   }
@@ -129,17 +134,51 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
+  Map<String, dynamic> _stored = {};
+  Timer? _debounce;
+  String _scheduledDay = '';
+
+  Map<String, dynamic> get _days => (_stored['days'] as Map<String, dynamic>?) ?? {};
+
+  /// Builds today's and the coming days' schedules from the stored times
+  void _applySchedule() {
+    final keys = _days.keys.where((k) => k.compareTo(todayKey) >= 0).toList()..sort();
+    if (keys.isEmpty || keys.first != todayKey) return;
+    final list = [
+      for (final k in keys.take(31)) prayerService.scheduleFor(k, _days[k], settings)
+    ];
+    schedule = list.first;
+    alarmService.upcoming = list;
+  }
+
   Future<void> refreshPrayerTimes() async {
     loadingPrayer = true;
     errorMsg = null;
     notifyListeners();
     try {
-      final fetched = await prayerService.fetchSchedule(settings);
-      schedule = fetched;
-      await storage.saveCachedSchedule(fetched);
-      await alarmService.scheduleAllAlarms(schedule: fetched, settings: settings);
-    } catch (e) {
-      errorMsg = 'Offline mode: showing cached prayer times.';
+      if (_stored.isEmpty) _stored = storage.loadDays();
+      final signature = prayerService.signature(settings);
+      final ahead = DateFormat('yyyy-MM-dd')
+          .format(DateTime.now().add(const Duration(days: 10)));
+      if (_stored['signature'] != signature || !_days.containsKey(ahead)) {
+        try {
+          _stored = {
+            'signature': signature,
+            'days': await prayerService.fetchDays(settings),
+          };
+          await storage.saveDays(_stored);
+        } catch (_) {
+          errorMsg = 'Offline mode: showing saved prayer times.';
+        }
+      }
+      _applySchedule();
+      if (schedule != null) {
+        _scheduledDay = todayKey;
+        await storage.saveCachedSchedule(schedule!);
+        await alarmService.scheduleAllAlarms(schedule: schedule!, settings: settings);
+      }
+    } catch (_) {
+      errorMsg = 'Could not update prayer alarms. Please try again.';
     } finally {
       loadingPrayer = false;
       notifyListeners();
@@ -148,14 +187,13 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings updated, {bool refetch = false}) async {
     settings = updated;
-    await storage.saveSettings(settings);
+    _applySchedule(); // screens update at once
     notifyListeners();
+    await storage.saveSettings(settings);
     loadDailyHadith();
-    if (refetch) {
-      await refreshPrayerTimes();
-    } else if (schedule != null) {
-      await alarmService.scheduleAllAlarms(schedule: schedule!, settings: settings);
-    }
+    // A slider sends many changes; schedule once after it settles
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 700), refreshPrayerTimes);
   }
 
   Future<void> toggleBookmark(String hadithId) async {

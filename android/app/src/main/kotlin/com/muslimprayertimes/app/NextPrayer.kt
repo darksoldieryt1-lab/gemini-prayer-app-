@@ -20,14 +20,18 @@ object NextPrayer {
         val now = System.currentTimeMillis()
         var name = ""
         var at = Long.MAX_VALUE
-        for (i in 0 until list.length()) {
-            val o = list.getJSONObject(i)
-            var t = o.getLong("at")
-            while (t <= now) t += 86400000L
-            if (t < at) {
-                at = t
-                name = o.getString("name")
+        // Real future times first; roll old ones forward only if none are left
+        for (roll in listOf(false, true)) {
+            for (i in 0 until list.length()) {
+                val o = list.getJSONObject(i)
+                var t = o.getLong("at")
+                if (roll) while (t <= now) t += 86400000L
+                if (t > now && t < at) {
+                    at = t
+                    name = o.getString("name")
+                }
             }
+            if (name.isNotEmpty()) break
         }
         if (name.isEmpty()) return
 
@@ -40,11 +44,12 @@ object NextPrayer {
             Notification.Builder(c, "next_prayer")
         } else Notification.Builder(c)
         val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(at))
-        nm.notify(88, builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        nm.notify(88, builder.setSmallIcon(R.drawable.ic_mosque)
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources, R.mipmap.ic_launcher))
             .setColor(0xFF0F6E55.toInt())
-            .setContentTitle("\uD83D\uDD4C Next Prayer")
-            .setContentText("$name \u2022 $time")
-            .setSubText("\u23F3 Starts in")
+            .setContentTitle(name)
+            .setContentText("Prayer time $time")
+            .setSubText("Next Prayer")
             .setWhen(at)
             .setShowWhen(true)
             .setUsesChronometer(true)

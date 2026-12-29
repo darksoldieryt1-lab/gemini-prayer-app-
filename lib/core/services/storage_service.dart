@@ -35,6 +35,18 @@ class StorageService {
     await _prefs.setString(_settingsKey, jsonEncode(s.toJson()));
   }
 
+  Map<String, dynamic> loadDays() {
+    try {
+      return jsonDecode(_prefs.getString('mpt_days_v1') ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveDays(Map<String, dynamic> value) async {
+    await _prefs.setString('mpt_days_v1', jsonEncode(value));
+  }
+
   PrayerSchedule? loadCachedSchedule() {
     final raw = _prefs.getString(_scheduleKey);
     if (raw == null) return null;
