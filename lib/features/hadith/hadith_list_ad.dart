@@ -57,7 +57,7 @@ class _HadithListAdState extends State<HadithListAd> {
     s.width = width;
     s.ad = BannerAd(
       adUnitId: AdService.bannerUnitId,
-      size: AdSize.getInlineAdaptiveBannerAdSize(width, 100),
+      size: AdSize.getInlineAdaptiveBannerAdSize(width, 60),
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (ad) async {

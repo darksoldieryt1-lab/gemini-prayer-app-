@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../../core/models/models.dart';
 import '../../core/providers/app_provider.dart';
 import '../../core/theme/app_theme.dart';
-import '../hadith/hadith_list_ad.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onOpenHadith;
@@ -217,8 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          HadithListAd(hadithId: 'daily-${p.dailyHadith.id}'),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
 
           // Hero Next Prayer Card (Exact Mosque Photo Theme)
           Container(
