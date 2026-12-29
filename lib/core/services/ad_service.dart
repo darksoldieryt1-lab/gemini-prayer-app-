@@ -6,11 +6,14 @@ import '../constants/app_constants.dart';
 /// 1) Non-intrusive Bottom Banner
 /// 2) Streak Revive Rewarded Ad
 class AdService {
-  static String get bannerUnitId => kDebugMode
+  /// Set to true to show Google test ads instead of real ones.
+  static const bool testAds = false;
+
+  static String get bannerUnitId => testAds
       ? AppConstants.bannerAdUnitTest
       : AppConstants.bannerAdUnitProd;
 
-  static String get rewardedReviveUnitId => kDebugMode
+  static String get rewardedReviveUnitId => testAds
       ? AppConstants.rewardedAdUnitTest
       : AppConstants.rewardedReviveAdUnitProd;
 

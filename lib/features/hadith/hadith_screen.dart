@@ -254,11 +254,9 @@ ${h.translation}
                       ),
                     );
                     });
-                    // One ad after every 5 hadiths
-                    if ((idx + 1) % 5 != 0) return card;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [card, HadithListAd(key: ValueKey(filtered[idx].id))],
+                      children: [card, HadithListAd(hadithId: filtered[idx].id)],
                     );
                   },
                 ),

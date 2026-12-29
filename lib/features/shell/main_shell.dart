@@ -8,6 +8,7 @@ import '../hadith/hadith_screen.dart';
 import '../home/home_screen.dart';
 import '../settings/settings_screen.dart';
 import '../streak/streak_screen.dart';
+import '../hadith/hadith_list_ad.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -57,6 +58,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _bannerAd?.dispose();
+    HadithListAd.disposeAll();
     super.dispose();
   }
 
