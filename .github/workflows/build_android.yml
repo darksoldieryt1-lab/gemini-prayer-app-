@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -151,6 +153,34 @@ jobs:
             done
           fi
 
+      - name: Sign with the release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::KEYSTORE secrets are missing"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+          cat >> android/app/build.gradle.kts <<'EOF'
+
+          android {
+              signingConfigs {
+                  create("upload") {
+                      storeFile = file("release.jks")
+                      storePassword = System.getenv("KS_PASS")
+                      keyAlias = "upload"
+                      keyPassword = System.getenv("KS_PASS")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("upload")
+                  }
+              }
+          }
+          EOF
+
       - name: Build Release APK
         env:
           VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
@@ -163,6 +193,19 @@ jobs:
         with:
           name: muslim-prayer-times-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Build App Bundle (AAB for Play Store)
+        env:
+          VISION_API_KEY: ${{ secrets.VISION_API_KEY }}
+        run: |
+          flutter build appbundle --release \
+            --dart-define=VISION_API_KEY="${VISION_API_KEY:-}"
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: muslim-prayer-times-aab
+          path: build/app/outputs/bundle/release/app-release.aab
 
       - name: Write crash test script
         run: |
