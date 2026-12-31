@@ -129,6 +129,8 @@ jobs:
           K=android/app/build.gradle.kts
           sed -i 's/com\.muslimprayertimes\.muslim_prayer_times/com.muslimprayertimes.app/g' "$K"
           rm -rf android/app/src/main/kotlin/com/muslimprayertimes/muslim_prayer_times
+          sed -i -E 's/^( *applicationId *= *).*/\1"muslimprayertimes.com"/' "$K"
+          grep -q 'applicationId = "muslimprayertimes.com"' "$K"
           cat >> "$K" <<'EOF'
 
           android {
@@ -212,10 +214,10 @@ jobs:
           cat > /tmp/smoke.sh <<'EOF'
           adb install -r build/app/outputs/flutter-apk/app-release.apk
           adb logcat -c
-          adb shell am start -W -n com.muslimprayertimes.app/.MainActivity
+          adb shell am start -W -n muslimprayertimes.com/com.muslimprayertimes.app.MainActivity
           sleep 30
           adb logcat -d > /tmp/log.txt
-          if adb shell pidof com.muslimprayertimes.app; then STATE="APP RUNNING"; else STATE="APP CLOSED"; fi
+          if adb shell pidof muslimprayertimes.com; then STATE="APP RUNNING"; else STATE="APP CLOSED"; fi
           grep -E -A25 "FATAL EXCEPTION|Fatal signal|E flutter|E/flutter" /tmp/log.txt | cut -c 32-300 | head -n 60 > /tmp/crash.txt
           cat /tmp/crash.txt
           echo "::error title=$STATE::$STATE%0A$(sed 's/%/%25/g' /tmp/crash.txt | awk '{printf "%s%%0A", $0}')"
