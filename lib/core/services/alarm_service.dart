@@ -37,7 +37,7 @@ class AlarmService {
     required AppSettings settings,
   }) async {
     await init();
-    await _plugin.cancelAll();
+    await _plugin.cancel(500); // hadith reminder only, keeps the countdown in place
 
     final strings = AppStrings(settings.languageCode);
     final now = DateTime.now();

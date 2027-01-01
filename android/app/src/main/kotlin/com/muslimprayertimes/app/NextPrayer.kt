@@ -44,7 +44,11 @@ object NextPrayer {
             Notification.Builder(c, "next_prayer")
         } else Notification.Builder(c)
         val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(at))
-        nm.notify(88, builder.setSmallIcon(R.drawable.ic_mosque)
+        // Post only when something changed: some phones count every post against a daily limit
+        val prefs = c.getSharedPreferences("next_prayer", Context.MODE_PRIVATE)
+        val tag = "$name|$at"
+        val visible = nm.activeNotifications.any { it.id == 88 }
+        if (!visible || prefs.getString("shown", null) != tag) nm.notify(88, builder.setSmallIcon(R.drawable.ic_mosque)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources, R.mipmap.ic_launcher))
             .setColor(0xFF0F6E55.toInt())
             .setContentTitle(name)
@@ -58,6 +62,7 @@ object NextPrayer {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build())
+        prefs.edit().putString("shown", tag).apply()
 
         // Wake once, when this prayer begins, to switch to the following one
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager

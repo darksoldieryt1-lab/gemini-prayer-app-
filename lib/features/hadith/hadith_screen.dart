@@ -61,6 +61,8 @@ class _HadithScreenState extends State<HadithScreen> {
     setState(() => _lang = code);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('hadith_lang', code);
+    if (!mounted) return;
+    context.read<AppProvider>().loadDailyHadith();
     await _load();
   }
 

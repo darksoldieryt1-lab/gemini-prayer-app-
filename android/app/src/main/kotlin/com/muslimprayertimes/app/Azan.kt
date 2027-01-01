@@ -35,7 +35,7 @@ object AzanScheduler {
         while (o.getLong("at") <= now) o.put("at", o.getLong("at") + 86400000L)
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.getLong("at"), pending(c, o))
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(o.getLong("at"), pending(c, o)), pending(c, o))
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.getLong("at"), pending(c, o))
         }

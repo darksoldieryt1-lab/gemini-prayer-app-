@@ -16,8 +16,8 @@ class AppConstants {
   );
 
   // Google AdMob Production IDs (strictly only 2 ads)
-  static const String bannerAdUnitProd = 'ca-app-pub-1252489152446938/5659766497';
-  static const String rewardedReviveAdUnitProd = 'ca-app-pub-1252489152446938/9650360277';
+  static const String bannerAdUnitProd = 'ca-app-pub-1252489152446938/5058092693';
+  static const String rewardedReviveAdUnitProd = 'ca-app-pub-1252489152446938/9878486175';
 
   // Official Google AdMob Test IDs (used automatically in debug mode)
   static const String bannerAdUnitTest = 'ca-app-pub-3940256099942544/6300978111';

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../constants/app_constants.dart';
 import '../localization/app_localizations.dart';
@@ -40,10 +41,14 @@ class AppProvider extends ChangeNotifier {
       : PlatformDispatcher.instance.locale.languageCode;
 
   Future<void> loadDailyHadith() async {
-    final key = '$todayKey-$_hadithLanguage';
+    // The language picked in the Hadith section wins over the app language
+    final prefs = await SharedPreferences.getInstance();
+    final language = prefs.getString('hadith_lang') ?? _hadithLanguage;
+    final key = '$todayKey-$language';
     if (key == _dailyKey) return;
     _dailyKey = key;
-    final item = await hadithService.fetchDaily(todayKey, _hadithLanguage);
+    final item = await hadithService.fetchDaily(todayKey, language);
+    if (key != _dailyKey) return; // language changed meanwhile
     if (item == null) {
       _dailyKey = ''; // retry later
     } else {

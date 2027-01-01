@@ -90,6 +90,25 @@ class _PermissionGateState extends State<PermissionGate> with WidgetsBindingObse
           if (done == true) await prefs.setBool('autostart_done', true);
           await _check();
         }),
+      if (!(prefs.getBool('notif_limit_done') ?? false))
+        _Need(Icons.notifications_paused, 'No daily notification limit',
+            'Some phones limit each app to a few notifications a day. In notification settings, turn the limit off or set at least 50, if your phone has this option.',
+            () async {
+          await _open('openNotificationSettings');
+          if (!mounted) return;
+          final done = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              content: const Text('Is the limit off or at least 50? If your phone has no such option, choose Yes.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
+                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+              ],
+            ),
+          );
+          if (done == true) await prefs.setBool('notif_limit_done', true);
+          await _check();
+        }),
     ];
     if (!mounted) return;
     setState(() => _missing = missing);

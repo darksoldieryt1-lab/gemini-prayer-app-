@@ -110,10 +110,43 @@ class HadithService {
     return fallbackHadiths[dayOfYear % fallbackHadiths.length];
   }
 
+  Future<String?> _aiTranslate(String english, String languageCode) async {
+    final apiKey = AppConstants.visionApiKey.trim();
+    final language = AppConstants.supportedLanguages[languageCode];
+    if (apiKey.isEmpty || language == null) return null;
+    try {
+      final res = await http
+          .post(
+            Uri.parse(
+                'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$apiKey'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'contents': [
+                {
+                  'parts': [
+                    {
+                      'text': 'Translate this hadith faithfully into $language. Add nothing, '
+                          'omit nothing, keep names. Reply with the translation only.\n\n$english'
+                    }
+                  ]
+                }
+              ]
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) return null;
+      final parts = jsonDecode(utf8.decode(res.bodyBytes))['candidates'][0]['content']['parts'] as List;
+      final out = parts.map((x) => x['text'] ?? '').join().trim();
+      return out.isEmpty ? null : out;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// One hadith per day, cached for that day and language. Falls back to English.
   Future<HadithItem?> fetchDaily(String day, String languageCode) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = '$day-$languageCode';
+    final key = 'v2-$day-$languageCode';
     HadithItem fromList(List<String> v) => HadithItem(
         id: 'bukhari-${v[1]}', bookId: 'bukhari', bookName: 'Sahih Bukhari',
         number: int.parse(v[1]), arabic: v[2], translation: v[3]);
@@ -138,8 +171,18 @@ class HadithService {
       final code = editionCodes[languageCode] ?? 'eng';
       var translation = code == 'ara' ? '' : await text(code, n);
       translation ??= await text('eng', n) ?? '';
+      var complete = true;
+      // No published edition for this language: translate the English with AI
+      if (editionCodes[languageCode] == null && translation.isNotEmpty) {
+        final ai = await _aiTranslate(translation, languageCode);
+        if (ai == null) {
+          complete = false; // show English now and try again later
+        } else {
+          translation = '$ai\n\n(AI translation, may contain mistakes)';
+        }
+      }
       final value = [key, '$n', arabic, translation];
-      await prefs.setStringList('daily_hadith', value);
+      if (complete) await prefs.setStringList('daily_hadith', value);
       return fromList(value);
     } catch (_) {
       return null;
